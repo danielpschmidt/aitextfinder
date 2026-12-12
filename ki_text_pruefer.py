@@ -87,16 +87,24 @@ def save_user_config(updates: dict) -> None:
 
 def get_saved_ppl_model(default: str = "dbmdz/german-gpt2") -> Tuple[str, bool]:
     """
-    Gibt (modell_oder_ordner, ist_gespeicherter_lokaler_ordner) zurück.
+    Gibt (modell_oder_ordner, ist_lokaler_ordner) zurück.
+    Prüft zuerst die gespeicherte Benutzerkonfiguration und fällt sonst auf einen
+    lokalen 'dbmdz'-Ordner neben dem Skript zurück, bevor das HuggingFace-Default genutzt wird.
     """
     cfg = load_user_config()
     saved = str(cfg.get("ppl_model", "")).strip()
-    if not saved:
-        return default, False
-    p = Path(saved).expanduser()
-    if p.is_dir():
-        return str(p), True
-    return saved, False
+    if saved:
+        p = Path(saved).expanduser()
+        if p.is_dir() and (p / "config.json").exists():
+            return str(p), True
+        if saved != default:
+            return saved, False
+
+    bundled_dir = Path(__file__).resolve().parent / "dbmdz"
+    if bundled_dir.is_dir() and (bundled_dir / "config.json").exists():
+        return str(bundled_dir), True
+
+    return default, False
 
 
 SENSITIVITY_PROFILES = {
@@ -121,19 +129,26 @@ SENSITIVITY_PROFILES = {
 }
 
 GERMAN_AI_PHRASES = [
-    r"\bes ist wichtig zu beachten,?\s+dass\b",
-    r"\bes gilt zu beachten,?\s+dass\b",
+    r"\bes ist wichtig zu (beachten|betonen|verstehen|erkennen),?\s+dass\b",
+    r"\bes gilt zu (beachten|berücksichtigen|bedenken),?\s+dass\b",
+    r"\bdabei gilt es,?\s+(zu beachten|zu berücksichtigen|folgende)\b",
+    r"\bes lässt sich nicht leugnen,?\s+dass\b",
+    r"\bes ist unbestreitbar,?\s+dass\b",
+    r"\bsteht außer frage,?\s+dass\b",
     r"\bzusammenfassend lässt sich (sagen|festhalten|feststellen)\b",
-    r"\babschließend lässt sich (sagen|festhalten|feststellen)\b",
-    r"\bes gibt zahlreiche (autoren|studien|ansätze|faktoren|möglichkeiten|aspekte)\b",
+    r"\babschließend (lässt sich|bleibt) (sagen|festhalten|festzustellen|festzuhalten)\b",
+    r"\bes gibt zahlreiche (autoren|studien|ansätze|faktoren|möglichkeiten|aspekte|gründe)\b",
+    r"\bbietet eine (vielzahl|fülle|breite palette) (von|an)\b",
     r"\bspielt eine (zentrale|entscheidende|schlüssel|maßgebliche|wesentliche|wichtige) ?rolle\b",
     r"\bstellt einen (entscheidenden|wichtigen|bedeutenden|zentralen) (wendepunkt|meilenstein|faktor|aspekt) dar\b",
-    r"\bin der heutigen (schnelllebigen|digitalen|vernetzten|modernen|globalisierten) (welt|zeit|gesellschaft|landschaft|arbeitswelt)\b",
+    r"\bin der heutigen (schnelllebigen|digitalen|vernetzten|modernen|globalisierten|sich ständig wandelnden) (welt|zeit|gesellschaft|landschaft|arbeitswelt)\b",
+    r"\bin einer sich (ständig|rasant|schnell) (wandelnden|verändernden) (welt|zeit|landschaft)\b",
     r"\bvor diesem hintergrund\b",
     r"\bdarüber hinaus\b",
     r"\bdes weiteren\b",
     r"\beinerseits\b.{0,140}\bandererseits\b",
     r"\bsowohl\b.{1,80}\bals auch\b",
+    r"\bob [a-zäöüß-]+ oder [a-zäöüß-]+(?:\s+[a-zäöüß-]+)?\s*[–—,:]",
     r"\bchancen und (risiken|herausforderungen)\b",
     r"\bvorteile und nachteile\b",
     r"\bpotenziale und risiken\b",
@@ -149,7 +164,22 @@ GERMAN_AI_PHRASES = [
     r"\bin einer zeit, in der\b",
     r"\bes bleibt abzuwarten, (wie|ob|inwieweit)\b",
     r"\bbietet (ein|eine|enormes|großes|vielfältiges) potenzial\b",
-    r"\bermöglicht es,?\s+(prozesse|abläufe|daten|informationen)\b",
+    r"\bdas volle potenzial (entfesseln|ausschöpfen|nutzen)\b",
+    r"\bauf ein neues level (heben|bringen)\b",
+    r"\bauf eine neue ebene (heben|bringen)\b",
+    r"\blassen sie uns (gemeinsam )?(eintauchen|einen blick werfen|genauer betrachten)\b",
+    r"\btauchen wir (ein|tiefer ein)\b",
+    r"\b(ein|eine|einen) (reicher|reiches|komplexer|komplexes) (wandteppich|geflecht|mosaik)\b",
+    r"\bdie art und weise, wie\b",
+    r"\bim spannungsfeld zwischen\b",
+    r"\bschlägt eine brücke zwischen\b",
+    r"\bstellt die weichen für\b",
+    r"\bam puls der zeit\b",
+    r"\bein zeugnis für\b",
+    r"\bvon unschätzbarem wert\b",
+    r"\bnicht mehr wegzudenken\b",
+    r"\beröffnet neue (horizonte|perspektiven|möglichkeiten|wege)\b",
+    r"\bermöglicht es,?\s+(prozesse|abläufe|daten|informationen|unternehmen|nutzern)\b",
     r"\bvon (entscheidender|zentraler|großer|wesentlicher) bedeutung\b",
     r"\bim mittelpunkt (steht|stehen)\b",
     r"\bin den letzten jahren hat sich\b",
@@ -159,17 +189,35 @@ GERMAN_AI_PHRASES = [
 MODERN_AI_STEM_PATTERNS = [
     r"\bvielschichtig[a-zäöüß]{0,4}\b",
     r"\bganzheitlich[a-zäöüß]{0,4}\b",
+    r"\bholistisch[a-zäöüß]{0,4}\b",
     r"\bnahtlos[a-zäöüß]{0,4}\b",
     r"\bwegweisend[a-zäöüß]{0,4}\b",
     r"\bbahnbrechend[a-zäöüß]{0,4}\b",
+    r"\bbeispiellos[a-zäöüß]{0,4}\b",
+    r"\brevolutionär[a-zäöüß]{0,4}\b",
+    r"\bdisruptiv[a-zäöüß]{0,4}\b",
     r"\btiefgreifend[a-zäöüß]{0,4}\b",
+    r"\btiefgründig[a-zäöüß]{0,4}\b",
     r"\bfacettenreich[a-zäöüß]{0,4}\b",
+    r"\bnuanciert[a-zäöüß]{0,4}\b",
     r"\bunverzichtbar[a-zäöüß]{0,4}\b",
+    r"\bessen[tz]iell[a-zäöüß]{0,4}\b",
     r"\bmaßgeblich[a-zäöüß]{0,4}\b",
     r"\bmaßgeschneidert[a-zäöüß]{0,4}\b",
+    r"\bzukunftssicher[a-zäöüß]{0,4}\b",
+    r"\bskalierbar[a-zäöüß]{0,4}\b",
+    r"\brobust[a-zäöüß]{0,4}\b",
     r"\bparadigmenwechsel[a-zäöüß]{0,3}\b",
+    r"\bgamechanger[a-zäöüß]{0,3}\b",
+    r"\bquantensprung[a-zäöüß]{0,3}\b",
     r"\bkatalysator[a-zäöüß]{0,3}\b",
+    r"\bherzstück[a-zäöüß]{0,3}\b",
+    r"\beckpfeiler[a-zäöüß]{0,3}\b",
+    r"\bgrundpfeiler[a-zäöüß]{0,3}\b",
+    r"\bschlüsselfaktor[a-zäöüß]{0,4}\b",
+    r"\bwandteppich[a-zäöüß]{0,3}\b",
     r"\b[a-zäöüß]{3,}landschaft\b",
+    r"\bökosystem[a-zäöüß]{0,3}\b",
     r"\bsynergie[a-zäöüß]{0,3}\b",
     r"\bumfassend[a-zäöüß]{0,4}\b",
     r"\bvielfältig[a-zäöüß]{0,4}\b",
@@ -179,7 +227,16 @@ MODERN_AI_STEM_PATTERNS = [
     r"\bdynamisch[a-zäöüß]{0,4}\b",
     r"\bkomplex[a-zäöüß]{0,4}\b",
     r"\btransformier[a-zäöüß]{1,5}\b",
+    r"\brevolutionier[a-zäöüß]{1,5}\b",
     r"\boptimier[a-zäöüß]{1,5}\b",
+    r"\bmaximier[a-zäöüß]{1,5}\b",
+    r"\bentfessel[a-zäöüß]{1,5}\b",
+    r"\bnavigier[a-zäöüß]{1,5}\b",
+    r"\bkultivier[a-zäöüß]{1,5}\b",
+    r"\bentschlüssel[a-zäöüß]{1,5}\b",
+    r"\buntermauer[a-zäöüß]{1,5}\b",
+    r"\bveranschaulich[a-zäöüß]{1,5}\b",
+    r"\bgewährleist[a-zäöüß]{1,5}\b",
 ]
 
 SENTENCE_STARTER_CONNECTORS = [
@@ -221,17 +278,28 @@ CLOSER_SENTENCE_PATTERNS = [
 NEGATIVE_PARALLELISM_PATTERNS = [
     r"\bnicht nur\b.{1,100}\bsondern auch\b",
     r"\bnicht\s+[^,.]{2,50},\s+sondern\s+[^,.]{2,50}",
+    r"\bkein(?:e|en|em|er|es)?\s+[^,.]{2,45},\s+sondern\s+[^,.]{2,50}",
     r"\bes geht nicht (nur )?darum\b.{1,80}\bsondern\b",
     r"\bweniger\s+[^,.]{2,40},\s+vielmehr\b",
+    r"\bstatt\s+[^,.]{2,45},\s+(?:geht es|steht|wird|sollte)\b.{1,60}\bvielmehr\b",
+    r"\bdas ist kein(?:e|en)?\s+[^,.]{2,35}[,.]\s+(?:das|es) ist\b",
 ]
 
-RULE_OF_THREE_PATTERN = r"\b[A-ZÄÖÜa-zäöüß]{4,},\s+[a-zäöüß]{4,}\s+und\s+[a-zäöüß]{4,}\b"
+DRAMATIC_COLON_PATTERNS = [
+    r"\b(die wahrheit ist|das ergebnis|der grund|die gute nachricht|der haken|die kernfrage lautet|das fazit|kurz gesagt|mit anderen worten|wichtig dabei|entscheidend ist)\s*:",
+]
+
+RHETORICAL_QUESTION_PATTERNS = [
+    r"\b(doch )?(was bedeutet das konkret|warum ist das so wichtig|wie gelingt das|was heißt das für die praxis|wohin führt das|was steckt dahinter)\?",
+]
+
+RULE_OF_THREE_PATTERN = r"\b[A-ZÄÖÜa-zäöüß]{4,},\s+[A-ZÄÖÜa-zäöüß]{4,}\s+und\s+[A-ZÄÖÜa-zäöüß]{4,}\b"
 
 LIST_STRUCT_PATTERN = r"(?m)^(?:\s*[-*•]\s+|\s*\d+[.)]\s+)(?:\*\*[^*\n]{2,40}\*\*|[A-ZÄÖÜ][a-zäöüßA-ZÄÖÜ\s-]{2,35}:)"
 
 MODAL_PARTICLES = [
     "halt", "eben", "mal", "eigentlich", "irgendwie", "quasi", "übrigens",
-    "nämlich", "sowieso", "eh", "wohl", "schließlich",
+    "nämlich", "sowieso", "eh",
 ]
 
 # Semantik: Deutsche Abschwächungen (Hedges)
@@ -292,12 +360,12 @@ CONCRETE_OBJECT_WORDS = {
 }
 
 CHATBOT_TECH_PATTERNS = [
-    ("Markdown-Überschrift", r"(?m)^#{1,6}\s+\S+"),
-    ("Markdown-Fettdruck-Reste", r"\*\*[^*\n]{2,60}\*\*"),
-    ("Markdown-Codeblock", r"```"),
-    ("Datums-Platzhalter", r"\b20\d{2}-[Xx]{2}-[Xx]{2}\b"),
-    ("URL-Platzhalter", r"\b(INSERT_SOURCE_URL|INSERT_WEBSITE_URL|PASTE_[A-Z_]+_URL_HERE)\b"),
-    ("KI-UTM-Parameter", r"(utm_source=(chatgpt\.com|openai|copilot\.com)|referrer=grok\.com)"),
+    ("Markdown-Überschrift", r"(?m)^#{1,6}\s+\S+", True),
+    ("Markdown-Fettdruck-Reste", r"\*\*[^*\n]{2,60}\*\*", True),
+    ("Markdown-Codeblock", r"```", True),
+    ("Datums-Platzhalter", r"\b20\d{2}-[Xx]{2}-[Xx]{2}\b", False),
+    ("URL-Platzhalter", r"\b(INSERT_SOURCE_URL|INSERT_WEBSITE_URL|PASTE_[A-Z_]+_URL_HERE)\b", False),
+    ("KI-UTM-Parameter", r"(utm_source=(chatgpt\.com|openai|copilot\.com)|referrer=grok\.com)", False),
 ]
 
 AUSTRIACISMS_HELVETISMS = [
@@ -306,8 +374,10 @@ AUSTRIACISMS_HELVETISMS = [
     "velo", "trottoir", "natel", "zügel", "obgenannt",
 ]
 
-# Cache für lokales Perplexitäts-Modell (damit es nur einmal geladen wird)
-_PPL_MODEL_CACHE: Dict[str, Tuple[object, object]] = {}
+# Caches für schwere Modelle/Ressourcen (werden pro Prozess nur einmal geladen)
+_PPL_MODEL_CACHE: Dict[str, Tuple[object, object, object, int, str]] = {}
+_SPACY_CACHE: Optional[Tuple[object, str]] = None
+_WORDNET_STATE: Optional[Tuple[bool, object]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -361,15 +431,21 @@ class DocumentReport:
 # ---------------------------------------------------------------------------
 
 def load_german_spacy():
+    global _SPACY_CACHE
+    if _SPACY_CACHE is not None:
+        return _SPACY_CACHE
     if spacy is None:
-        return None, "Kein spaCy (Regex-Fallback aktiv)"
+        _SPACY_CACHE = (None, "Kein spaCy (Regex-Fallback aktiv)")
+        return _SPACY_CACHE
     for model_name in ("de_core_news_lg", "de_core_news_md", "de_core_news_sm"):
         try:
             nlp = spacy.load(model_name)
-            return nlp, model_name
+            _SPACY_CACHE = (nlp, model_name)
+            return _SPACY_CACHE
         except Exception:
             continue
-    return None, "spaCy ohne deutsches Modell (Regex-Fallback aktiv)"
+    _SPACY_CACHE = (None, "spaCy ohne deutsches Modell (Regex-Fallback aktiv)")
+    return _SPACY_CACHE
 
 
 def extract_text_from_pdf(pdf_path: str) -> str:
@@ -442,15 +518,24 @@ def _shannon_entropy(counts: Counter) -> Optional[float]:
 
 def _compute_optional_synsets(alpha_tokens) -> Optional[float]:
     """
-    Prüft optional, ob lokal über NLTK (omw-1.4 / wordnet mit Sprache 'deu')
+    Prüft einmalig, ob lokal über NLTK (omw-1.4 / wordnet mit Sprache 'deu')
     Synsets verfügbar sind, und berechnet die mittlere Bedeutungsvielfalt
-    pro Inhaltswort (NOUN/VERB/ADJ/ADV).
+    pro Inhaltswort (NOUN/VERB/ADJ/ADV). Reine Info-Metrik ohne Score-Gewichtung.
     """
+    global _WORDNET_STATE
+    if _WORDNET_STATE is None:
+        try:
+            from nltk.corpus import wordnet as wn
+            available = "deu" in wn.langs()
+            _WORDNET_STATE = (available, wn if available else None)
+        except Exception:
+            _WORDNET_STATE = (False, None)
+
+    available, wn = _WORDNET_STATE
+    if not available or wn is None:
+        return None
+
     try:
-        from nltk.corpus import wordnet as wn
-        # Schneller Check, ob deutsches WordNet lokal vorhanden ist
-        if "deu" not in wn.langs():
-            return None
         pos_map = {"NOUN": wn.NOUN, "VERB": wn.VERB, "ADJ": wn.ADJ, "ADV": wn.ADV}
         syn_counts = []
         for t in alpha_tokens[:120]:
@@ -468,9 +553,9 @@ def _compute_optional_synsets(alpha_tokens) -> Optional[float]:
         return None
 
 
-def analyze_deep_linguistics(text: str, nlp=None) -> dict:
+def analyze_deep_linguistics(text: str, nlp=None, doc=None) -> dict:
     """
-    Liefert Wörter, Sätze sowie (wenn ein deutsches spaCy-Modell aktiv ist)
+    Liefert Wörter, Sätze, Satz-Offsets sowie (wenn ein deutsches spaCy-Modell aktiv ist)
     erweiterte linguistische Merkmale nach der Stuttgarter/GESIS-Studie:
     - lex_density: Anteil Inhaltswörter (NOUN, VERB, ADJ, ADV)
     - pos_entropy: Shannon-Entropie der Wortarten-Verteilung
@@ -483,11 +568,14 @@ def analyze_deep_linguistics(text: str, nlp=None) -> dict:
     - entity_density: Dichte benannter Entitäten (Personen, Orte, Organisationen)
     - avg_synsets: mittlere WordNet-Synset-Anzahl pro Inhaltswort (falls lokal verfügbar)
     """
-    if nlp is not None:
+    if doc is None and nlp is not None:
         doc = nlp(text)
+
+    if doc is not None:
         alpha_tokens = [t for t in doc if t.is_alpha]
         words = [t.text.lower() for t in alpha_tokens]
         sentences = []
+        sent_spans: List[Tuple[int, int]] = []
         tree_depths = []
         tree_widths = []
         branching_counts = []
@@ -497,6 +585,7 @@ def analyze_deep_linguistics(text: str, nlp=None) -> dict:
             if not s_words:
                 continue
             sentences.append(s_words)
+            sent_spans.append((sent.start_char, sent.end_char))
 
             level_counts: Counter = Counter()
             sent_depths = []
@@ -554,6 +643,7 @@ def analyze_deep_linguistics(text: str, nlp=None) -> dict:
         return {
             "words": words,
             "sentences": sentences,
+            "sent_spans": sent_spans,
             "lex_density": lex_density,
             "pos_entropy": pos_entropy,
             "avg_tree_depth": avg_tree_depth,
@@ -569,18 +659,27 @@ def analyze_deep_linguistics(text: str, nlp=None) -> dict:
         }
 
     # Regex-Fallback ohne spaCy-Modell
-    raw_sentences = re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9„\"])", text.strip())
     sentences = []
+    sent_spans = []
     all_words = []
-    for s in raw_sentences:
-        w = re.findall(r"\b[A-Za-zÄÖÜäöüß]+\b", s)
+    split_points = [0]
+    for m in re.finditer(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9„\"(\[])", text):
+        split_points.append(m.end())
+    split_points.append(len(text))
+
+    for i in range(len(split_points) - 1):
+        s_start, s_end = split_points[i], split_points[i + 1]
+        chunk = text[s_start:s_end]
+        w = re.findall(r"\b[A-Za-zÄÖÜäöüß]+\b", chunk)
         if w:
             sentences.append(w)
+            sent_spans.append((s_start, s_end))
             all_words.extend(x.lower() for x in w)
 
     return {
         "words": all_words,
         "sentences": sentences,
+        "sent_spans": sent_spans,
         "lex_density": None,
         "pos_entropy": None,
         "avg_tree_depth": None,
@@ -686,7 +785,12 @@ def get_perplexity_device():
 
 
 def load_perplexity_model(model_name: str = "dbmdz/german-gpt2"):
-    """Lädt und cached Tokenizer, Modell, Zielgerät (MPS/CPU) und Kontextlimit."""
+    """
+    Lädt und cached Tokenizer, Modell, Zielgerät (MPS/CPU), Kontextlimit und
+    Kalibrierungsprofil ('small_gpt2' vs. 'modern_1b').
+    Auf Apple Silicon (MPS) werden größere Modelle (>= 400M / LLaMA / Qwen)
+    speichersparend in float16 geladen.
+    """
     if torch is None or AutoTokenizer is None or AutoModelForCausalLM is None:
         detail = f" ({_TRANSFORMERS_IMPORT_ERROR})" if _TRANSFORMERS_IMPORT_ERROR else ""
         raise RuntimeError(
@@ -701,36 +805,49 @@ def load_perplexity_model(model_name: str = "dbmdz/german-gpt2"):
     if is_local_dir and not (expanded_path / "config.json").exists():
         raise FileNotFoundError(
             f"Im gewählten Ordner '{resolved_name}' fehlt 'config.json'. "
-            "Bitte alle Dateien von dbmdz/german-gpt2 (inkl. config.json, model.safetensors, tokenizer.json) dort ablegen."
+            "Bitte alle Modell-Dateien (inkl. config.json, model.safetensors, tokenizer.json) dort ablegen."
         )
 
     if resolved_name not in _PPL_MODEL_CACHE:
-        load_kwargs = {"local_files_only": True} if is_local_dir else {}
-        tokenizer = AutoTokenizer.from_pretrained(resolved_name, **load_kwargs)
-        model = AutoModelForCausalLM.from_pretrained(resolved_name, **load_kwargs)
+        load_kwargs: dict = {"local_files_only": True} if is_local_dir else {}
         device = get_perplexity_device()
+        tokenizer = AutoTokenizer.from_pretrained(resolved_name, **load_kwargs)
+
+        model_kwargs = dict(load_kwargs)
+        if getattr(device, "type", "") == "mps":
+            model_kwargs["torch_dtype"] = torch.float16
+
+        model = AutoModelForCausalLM.from_pretrained(resolved_name, **model_kwargs)
         model.to(device)
         model.eval()
+
         max_pos = (
             getattr(model.config, "n_positions", None)
             or getattr(model.config, "max_position_embeddings", None)
             or 512
         )
-        _PPL_MODEL_CACHE[resolved_name] = (tokenizer, model, device, int(max_pos))
+        # Begrenzen auf max. 2048 für schnelles Sliding Window ohne RAM-Spitzen
+        eff_max_len = min(int(max_pos), 2048)
+
+        n_params = sum(p.numel() for p in model.parameters())
+        tier = "modern_1b" if n_params >= 400_000_000 else "small_gpt2"
+
+        _PPL_MODEL_CACHE[resolved_name] = (tokenizer, model, device, eff_max_len, tier)
     return _PPL_MODEL_CACHE[resolved_name]
 
 
-def compute_local_perplexity(text: str, model_name: str = "dbmdz/german-gpt2") -> float:
+def compute_local_lm_metrics(text: str, model_name: str = "dbmdz/german-gpt2") -> dict:
     """
-    Berechnet die Perplexität eines deutschen Textblocks mit einem lokalen
-    Causal-LM (Standard: dbmdz/german-gpt2) über PyTorch & Transformers.
-    Nutzt ein Sliding Window passend zum Modell-Kontextlimit (z. B. 512 Tokens
-    bei dbmdz/german-gpt2) sowie Apple Silicon MPS, falls verfügbar.
+    Berechnet in einem einzigen Forward-Pass mit einem lokalen Causal-LM
+    (z. B. LSX-UniWue/LLaMmlein_1B oder dbmdz/german-gpt2) drei probabilistische Metriken:
+    - perplexity: mittlere Vorhersagbarkeit (exp(mean NLL))
+    - top10_ratio: Anteil der Tokens in den Top-10-Vorhersagen (GLTR-Prinzip)
+    - nll_std: Standardabweichung der Token-NLLs (Log-Prob-Burstiness)
+    - tier: automatisches Kalibrierungsprofil ('modern_1b' vs. 'small_gpt2')
+    Nutzt ein Sliding Window passend zum Modell-Kontextlimit sowie Apple Silicon MPS.
     """
-    tokenizer, model, device, max_len = load_perplexity_model(model_name)
+    tokenizer, model, device, max_len, tier = load_perplexity_model(model_name)
 
-    # Tokenizer-Längenwarnung beim Vorab-Tokenisieren unterdrücken, da das Sliding Window
-    # unten jeden Chunk strikt auf max_len (z. B. 512 Tokens) begrenzt.
     orig_max_len = getattr(tokenizer, "model_max_length", max_len)
     try:
         tokenizer.model_max_length = 10_000_000
@@ -743,31 +860,62 @@ def compute_local_perplexity(text: str, model_name: str = "dbmdz/german-gpt2") -
         raise ValueError("Textblock zu kurz für Perplexitäts-Berechnung (< 8 Tokens).")
 
     stride = max(64, max_len // 2)
-    nll_sum = 0.0
+    token_nlls: List[float] = []
+    top10_hits = 0
     total_tokens = 0
     prev_end_loc = 0
 
-    with torch.no_grad():
+    loss_fct = torch.nn.CrossEntropyLoss(reduction="none")
+
+    with torch.inference_mode():
         for begin_loc in range(0, seq_len, stride):
             end_loc = min(begin_loc + max_len, seq_len)
             trg_len = end_loc - prev_end_loc
             chunk_ids = input_ids[:, begin_loc:end_loc].to(device)
-            target_ids = chunk_ids.clone()
-            if trg_len < chunk_ids.size(1):
-                target_ids[:, :-trg_len] = -100
+            outputs = model(chunk_ids)
 
-            outputs = model(chunk_ids, labels=target_ids)
-            # outputs.loss ist der Mittelwert über alle nicht-maskierten Ziel-Tokens (verschoben um 1)
-            valid_targets = max(1, trg_len - (1 if begin_loc == 0 else 0))
-            nll_sum += float(outputs.loss.item()) * valid_targets
-            total_tokens += valid_targets
+            shift_logits = outputs.logits[0, :-1, :]
+            shift_labels = chunk_ids[0, 1:]
+
+            # Nur die neu hinzugekommenen Ziel-Tokens auswerten (keine Doppelzählung im Overlap)
+            valid_len = min(int(shift_labels.size(0)), trg_len if begin_loc > 0 else trg_len - 1)
+            if valid_len > 0:
+                eval_logits = shift_logits[-valid_len:, :].float()
+                eval_labels = shift_labels[-valid_len:]
+
+                losses = loss_fct(eval_logits, eval_labels)
+                token_nlls.extend(float(x) for x in losses.detach().cpu().tolist())
+
+                # GLTR Top-10-Rank-Check: liegt das tatsächliche Token unter den 10 wahrscheinlichsten?
+                k = min(10, int(eval_logits.size(-1)))
+                top_k_ids = torch.topk(eval_logits, k=k, dim=-1).indices
+                in_top10 = (top_k_ids == eval_labels.unsqueeze(-1)).any(dim=-1)
+                top10_hits += int(in_top10.sum().item())
+                total_tokens += valid_len
 
             prev_end_loc = end_loc
             if end_loc == seq_len:
                 break
 
-    avg_nll = nll_sum / max(1, total_tokens)
-    return math.exp(min(20.0, avg_nll))
+    if not token_nlls:
+        raise ValueError("Keine auswertbaren Ziel-Tokens für Perplexitäts-Berechnung.")
+
+    avg_nll = statistics.mean(token_nlls)
+    nll_std = statistics.stdev(token_nlls) if len(token_nlls) >= 2 else 0.0
+    ppl = math.exp(min(20.0, avg_nll))
+    top10_ratio = top10_hits / max(1, total_tokens)
+
+    return {
+        "perplexity": ppl,
+        "top10_ratio": top10_ratio,
+        "nll_std": nll_std,
+        "tier": tier,
+    }
+
+
+def compute_local_perplexity(text: str, model_name: str = "dbmdz/german-gpt2") -> float:
+    """Abwärtskompatibler Wrapper: liefert die reine Perplexität."""
+    return compute_local_lm_metrics(text, model_name=model_name)["perplexity"]
 
 
 def resolve_spans(spans: List[TextSpan]) -> List[TextSpan]:
@@ -872,7 +1020,9 @@ def analyze_passage(
     index: int,
     text: str,
     nlp=None,
+    doc=None,
     sensitivity: str = "Ausgewogen",
+    is_markdown: bool = False,
 ) -> PassageResult:
     profile = SENSITIVITY_PROFILES.get(sensitivity, SENSITIVITY_PROFILES["Ausgewogen"])
     mult = profile["multiplier"]
@@ -881,10 +1031,11 @@ def analyze_passage(
     hard_tell = False
     reasons: List[str] = []
     raw_spans: List[TextSpan] = []
-    lower_text = text.lower()
 
     # --- Modul A: Technische & Zitations-Checks ---
-    for name, pattern in CHATBOT_TECH_PATTERNS:
+    for name, pattern, md_only in CHATBOT_TECH_PATTERNS:
+        if is_markdown and md_only:
+            continue
         matches = list(re.finditer(pattern, text))
         if matches:
             hard_tell = True
@@ -910,10 +1061,10 @@ def analyze_passage(
     # --- Modul B: Deutsche Stil-, Struktur- & Floskel-Checks ---
     ai_phrase_hits = []
     for pat in GERMAN_AI_PHRASES:
-        for m in re.finditer(pat, lower_text):
-            ai_phrase_hits.append(m.group(0))
+        for m in re.finditer(pat, text, re.IGNORECASE):
+            ai_phrase_hits.append(m.group(0).lower())
             raw_spans.append(
-                TextSpan(m.start(), m.end(), "phrase", 80, f"[KI-Floskel] „{text[m.start():m.end()]}“")
+                TextSpan(m.start(), m.end(), "phrase", 80, f"[KI-Floskel] „{m.group(0)}“")
             )
     if ai_phrase_hits:
         score += min(34.0, len(ai_phrase_hits) * 11.0 * mult)
@@ -922,10 +1073,10 @@ def analyze_passage(
 
     stem_hits = []
     for pat in MODERN_AI_STEM_PATTERNS:
-        for m in re.finditer(pat, lower_text):
-            stem_hits.append(m.group(0))
+        for m in re.finditer(pat, text, re.IGNORECASE):
+            stem_hits.append(m.group(0).lower())
             raw_spans.append(
-                TextSpan(m.start(), m.end(), "buzzword", 45, f"[KI-Modewort] „{text[m.start():m.end()]}“")
+                TextSpan(m.start(), m.end(), "buzzword", 45, f"[KI-Modewort] „{m.group(0)}“")
             )
     if stem_hits:
         if len(stem_hits) == 1:
@@ -937,10 +1088,10 @@ def analyze_passage(
 
     copula_hits = []
     for pat in COPULA_REPLACEMENT_PATTERNS:
-        for m in re.finditer(pat, lower_text):
-            copula_hits.append(m.group(0))
+        for m in re.finditer(pat, text, re.IGNORECASE):
+            copula_hits.append(m.group(0).lower())
             raw_spans.append(
-                TextSpan(m.start(), m.end(), "phrase", 70, f"[Kopula-Ersatzverb] „{text[m.start():m.end()]}“")
+                TextSpan(m.start(), m.end(), "phrase", 70, f"[Kopula-Ersatzverb] „{m.group(0)}“")
             )
     if copula_hits:
         score += min(18.0, len(copula_hits) * 7.5 * mult)
@@ -948,7 +1099,7 @@ def analyze_passage(
 
     sup_hits = 0
     for pat in SUPERFICIAL_CLAUSE_PATTERNS:
-        for m in re.finditer(pat, lower_text):
+        for m in re.finditer(pat, text, re.IGNORECASE):
             sup_hits += 1
             raw_spans.append(
                 TextSpan(m.start(), m.end(), "phrase", 75, "[Oberflächlicher Nebensatz-Anhang]")
@@ -961,26 +1112,27 @@ def analyze_passage(
     for para_m in re.finditer(r"[^\n]+(?:\n(?!\n)[^\n]+)*", text):
         para_text = para_m.group(0)
         para_offset = para_m.start()
-        sent_matches = list(re.finditer(r"[^.!?]+[.!?]?", para_text))
-        if sent_matches:
-            last_m = sent_matches[-1]
-            last_sent_lower = last_m.group(0).strip().lower()
-            if any(re.search(pat, last_sent_lower) for pat in CLOSER_SENTENCE_PATTERNS):
-                closer_hits += 1
-                s_abs = para_offset + last_m.start()
-                e_abs = para_offset + last_m.end()
-                while s_abs < e_abs and text[s_abs].isspace():
-                    s_abs += 1
-                raw_spans.append(
-                    TextSpan(s_abs, e_abs, "structure", 65, "[Closer-Schlusssatz] Schablonenhafter Absatz-Abschluss")
-                )
+        para_splits = [0] + [m.end() for m in re.finditer(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ0-9„\"(\[])", para_text)] + [len(para_text)]
+        last_s, last_e = para_splits[-2], para_splits[-1]
+        last_sent = para_text[last_s:last_e].strip()
+        if last_sent and any(re.search(pat, last_sent, re.IGNORECASE) for pat in CLOSER_SENTENCE_PATTERNS):
+            closer_hits += 1
+            s_abs = para_offset + last_s
+            e_abs = para_offset + last_e
+            while s_abs < e_abs and text[s_abs].isspace():
+                s_abs += 1
+            while e_abs > s_abs and text[e_abs - 1].isspace():
+                e_abs -= 1
+            raw_spans.append(
+                TextSpan(s_abs, e_abs, "structure", 65, "[Closer-Schlusssatz] Schablonenhafter Absatz-Abschluss")
+            )
     if closer_hits > 0:
         score += min(18.0, closer_hits * 9.0 * mult)
         reasons.append(f"[Struktur] Schablonenhafter „Closer“-Schlusssatz am Absatzende ({closer_hits}x)")
 
     neg_par_hits = 0
     for pat in NEGATIVE_PARALLELISM_PATTERNS:
-        for m in re.finditer(pat, lower_text):
+        for m in re.finditer(pat, text, re.IGNORECASE):
             neg_par_hits += 1
             raw_spans.append(
                 TextSpan(m.start(), m.end(), "structure", 60, "[Struktur] Negativer Parallelismus („Nicht nur…, sondern…“)")
@@ -1007,19 +1159,45 @@ def analyze_passage(
                 TextSpan(m.start(), m.end(), "structure", 58, "[Listen-Schablone] Begriff-Erklärungs-Liste")
             )
 
-    dash_matches = list(re.finditer(r" — ", text))
-    if len(dash_matches) >= 2:
-        score += min(15.0, len(dash_matches) * 5.0 * mult)
-        reasons.append(f"[Typografie] Gehäufte Geviertstriche mit Leerzeichen (—): {len(dash_matches)}x")
+    colon_hits = 0
+    for pat in DRAMATIC_COLON_PATTERNS:
+        for m in re.finditer(pat, text, re.IGNORECASE):
+            colon_hits += 1
+            raw_spans.append(
+                TextSpan(m.start(), m.end(), "structure", 57, f"[Doppelpunkt-Schablone] „{m.group(0)}“")
+            )
+    if colon_hits > 0:
+        score += min(15.0, colon_hits * 6.5 * mult)
+        reasons.append(f"[Struktur] Dramatische Doppelpunkt-Einleitungen („Das Ergebnis:“, „Kurz gesagt:“): {colon_hits}x")
+
+    rhet_q_hits = 0
+    for pat in RHETORICAL_QUESTION_PATTERNS:
+        for m in re.finditer(pat, text, re.IGNORECASE):
+            rhet_q_hits += 1
+            raw_spans.append(
+                TextSpan(m.start(), m.end(), "structure", 59, f"[Rhetorische KI-Frage] „{m.group(0)}“")
+            )
+    if rhet_q_hits > 0:
+        score += min(16.0, rhet_q_hits * 8.0 * mult)
+        reasons.append(f"[Rhetorik] Schablonenhafte Frage-Antwort-Überleitung: {rhet_q_hits}x")
+
+    dash_matches = list(re.finditer(r"—", text))
+    if dash_matches:
+        if len(dash_matches) == 1:
+            score += 4.0 * mult
+        else:
+            score += min(18.0, len(dash_matches) * 6.0 * mult)
+        reasons.append(f"[Typografie] Geviertstrich (—) im deutschen Text: {len(dash_matches)}x")
         for m in dash_matches:
             raw_spans.append(
-                TextSpan(m.start(), m.end(), "buzzword", 40, "[Typografie] Gehäufter Geviertstrich (—)")
+                TextSpan(m.start(), m.end(), "buzzword", 40, "[Typografie] Geviertstrich (—)")
             )
 
     # --- Modul C: Tiefere Linguistik, Informationstheorie & Satz-Rhythmus ---
-    ling = analyze_deep_linguistics(text, nlp=nlp)
+    ling = analyze_deep_linguistics(text, nlp=nlp, doc=doc)
     words = ling["words"]
     sentences = ling["sentences"]
+    sent_spans = ling["sent_spans"]
     lex_density = ling["lex_density"]
     pos_entropy = ling["pos_entropy"]
     avg_tree_depth = ling["avg_tree_depth"]
@@ -1036,25 +1214,23 @@ def analyze_passage(
     word_count = len(words)
     sentence_count = len(sentences)
 
-    sent_offset_matches = list(re.finditer(r"[^.!?]+[.!?]?", text))
     starter_matches = []
-    for sm in sent_offset_matches:
-        s_raw = sm.group(0)
+    for s_start, s_end in sent_spans:
+        s_raw = text[s_start:s_end]
         leading_ws = len(s_raw) - len(s_raw.lstrip())
-        s_clean = s_raw.lstrip().lower()
+        s_clean = s_raw.lstrip()
         for pat in SENTENCE_STARTER_CONNECTORS:
-            cm = re.search(pat, s_clean)
+            cm = re.search(pat, s_clean, re.IGNORECASE)
             if cm:
-                abs_s = sm.start() + leading_ws + cm.start()
-                abs_e = sm.start() + leading_ws + cm.end()
+                abs_s = s_start + leading_ws + cm.start()
+                abs_e = s_start + leading_ws + cm.end()
                 starter_matches.append((abs_s, abs_e, text[abs_s:abs_e]))
                 break
 
-    non_empty_sents = [sm for sm in sent_offset_matches if sm.group(0).strip()]
-    if len(non_empty_sents) >= 3 and (len(starter_matches) / len(non_empty_sents)) >= 0.30:
+    if len(sent_spans) >= 3 and (len(starter_matches) / len(sent_spans)) >= 0.30:
         score += min(16.0, len(starter_matches) * 5.0 * mult)
         reasons.append(
-            f"[Rhythmus] Häufige schablonenhafte Satzanfangs-Konnektoren ({len(starter_matches)} von {len(non_empty_sents)} Sätzen)"
+            f"[Rhythmus] Häufige schablonenhafte Satzanfangs-Konnektoren ({len(starter_matches)} von {len(sent_spans)} Sätzen)"
         )
         for abs_s, abs_e, word_txt in starter_matches:
             raw_spans.append(
@@ -1163,10 +1339,10 @@ def analyze_passage(
     # Semantik: Hedges (Abschwächungen) & Inline-Markierung
     hedge_matches = []
     for pat in GERMAN_HEDGES:
-        for m in re.finditer(pat, lower_text):
+        for m in re.finditer(pat, text, re.IGNORECASE):
             hedge_matches.append(m)
             raw_spans.append(
-                TextSpan(m.start(), m.end(), "buzzword", 42, f"[Semantik/Hedge] Abschwächung „{text[m.start():m.end()]}“")
+                TextSpan(m.start(), m.end(), "buzzword", 42, f"[Semantik/Hedge] Abschwächung „{m.group(0)}“")
             )
     hedge_density = (100.0 * len(hedge_matches) / word_count) if word_count > 0 else 0.0
     if len(hedge_matches) >= 3 and hedge_density >= 2.2:
@@ -1182,18 +1358,22 @@ def analyze_passage(
         )
 
     if word_count >= 70 and psy["concreteness_score"] < 0.25:
-        score += 6.5 * mult
+        # Abmildern, falls Nominalstil bereits gewertet wurde (ähnliche Suffix-Basis)
+        concreteness_pts = 3.0 if nominal_ratio >= 0.08 else 6.5
+        score += concreteness_pts * mult
         reasons.append(
             f"[Psycholinguistik] Geringe Konkretheit / stark abstrakter Stil (Index {psy['concreteness_score']:.2f})"
         )
 
     # Menschliche Gegensignale
-    has_personal = bool(re.search(r"\b(ich|wir|mein|meine|unser|unsere)\b", lower_text))
-    quote_matches = list(re.finditer(r"[„\"].{10,}[“\"]", text))
+    has_first_person_sg = bool(re.search(r"\b(ich|mein|meine|meinem|meinen|meiner)\b", text, re.IGNORECASE))
+    has_first_person_pl = bool(re.search(r"\b(wir|unser|unsere|unserem|unseren|unserer)\b", text, re.IGNORECASE))
+    has_personal = has_first_person_sg or has_first_person_pl
+    quote_matches = list(re.finditer(r"[„\"][^“\"\n]{10,}[“\"]", text))
     has_quotes = bool(quote_matches)
     modal_matches = []
     for mp in MODAL_PARTICLES:
-        for m in re.finditer(rf"\b{mp}\b", lower_text):
+        for m in re.finditer(rf"\b{mp}\b", text, re.IGNORECASE):
             modal_matches.append(m)
     has_modal = bool(modal_matches)
 
@@ -1205,7 +1385,7 @@ def analyze_passage(
     if has_modal:
         for m in modal_matches:
             raw_spans.append(
-                TextSpan(m.start(), m.end(), "human", 25, f"[Mensch-Indiz] Modalpartikel „{text[m.start():m.end()]}“")
+                TextSpan(m.start(), m.end(), "human", 25, f"[Mensch-Indiz] Modalpartikel „{m.group(0)}“")
             )
 
     if not has_personal and not has_quotes and not has_modal and word_count >= 80:
@@ -1213,18 +1393,26 @@ def analyze_passage(
         reasons.append("[Stil] Entpersönlichter, glatter Stil ohne direkte Zitate oder Modalpartikeln")
     elif not hard_tell:
         human_bonus = 0.0
-        if has_personal:
-            human_bonus += 6.0
-        if has_modal:
+        if has_first_person_sg:
             human_bonus += 5.0
+        elif has_first_person_pl:
+            # 'wir/unser' ist auch in KI-Artikeln häufig -> deutlich schwächer gewichten
+            human_bonus += 2.0
+        if len(modal_matches) >= 2:
+            human_bonus += 4.5
+        elif len(modal_matches) == 1:
+            human_bonus += 2.0
         if has_quotes:
-            human_bonus += 5.0
+            human_bonus += 4.5
         if entity_density is not None and entity_density >= 0.04:
             human_bonus += 4.0
         if psy["neg_spike_count"] >= 2:
             human_bonus += 5.0
         if human_bonus > 0:
-            score -= min(16.0, human_bonus)
+            # Bei bereits deutlichen KI-Signalen darf ein generisches Gegensignal den Befund nicht auslöschen
+            if score >= 30.0:
+                human_bonus *= 0.5
+            score -= min(14.0, human_bonus)
 
     score = max(0.0, min(100.0, round(score, 1)))
     if hard_tell or score >= profile["strong_threshold"]:
@@ -1283,26 +1471,67 @@ def apply_perplexity_to_passage(
     model_name: str = "dbmdz/german-gpt2",
     sensitivity: str = "Ausgewogen",
 ) -> PassageResult:
-    ppl = compute_local_perplexity(passage.text, model_name=model_name)
+    lm = compute_local_lm_metrics(passage.text, model_name=model_name)
+    ppl = lm["perplexity"]
+    top10 = lm["top10_ratio"]
+    nll_std = lm["nll_std"]
+    tier = lm.get("tier", "small_gpt2")
+
     passage.perplexity = round(ppl, 1)
+    passage.metrics["lm_top10_ratio"] = round(top10, 3)
+    passage.metrics["lm_nll_std"] = round(nll_std, 2)
+
     profile = SENSITIVITY_PROFILES.get(sensitivity, SENSITIVITY_PROFILES["Ausgewogen"])
     mult = profile["multiplier"]
 
-    if ppl < 25.0:
+    # Modellgrößen-abhängige Schwellenwerte (1B+-Modelle wie LLaMmlein_1B haben niedrigere PPL & höhere Top-10-Raten)
+    if tier == "modern_1b":
+        ppl_strong, ppl_mild, ppl_human = 12.0, 22.0, 42.0
+        top10_strong, top10_mild, top10_human = 0.80, 0.73, 0.58
+        nll_std_low = 2.05
+    else:
+        ppl_strong, ppl_mild, ppl_human = 25.0, 40.0, 70.0
+        top10_strong, top10_mild, top10_human = 0.72, 0.65, 0.50
+        nll_std_low = 2.25
+
+    if ppl < ppl_strong:
         delta = 20.0 * mult
         verdict = "sehr vorhersagbar / stark KI-typisch"
-    elif ppl < 40.0:
+    elif ppl < ppl_mild:
         delta = 10.0 * mult
         verdict = "eher vorhersagbar / leicht KI-verdächtig"
-    elif ppl > 70.0:
+    elif ppl > ppl_human:
         delta = -10.0
         verdict = "hohe Originalität / eher menschlich"
     else:
         delta = 0.0
         verdict = "neutral"
 
+    # GLTR Top-10-Rank-Signal (hoher Anteil Top-10-Tokens = typisch für probabilistische KI-Wortwahl)
+    extra_notes = []
+    if top10 >= top10_strong:
+        delta += 10.0 * mult
+        extra_notes.append(f"Top-10-Rank={top10 * 100:.0f}% (sehr glatt)")
+    elif top10 >= top10_mild:
+        delta += 5.0 * mult
+        extra_notes.append(f"Top-10-Rank={top10 * 100:.0f}% (glatt)")
+    elif top10 < top10_human:
+        delta -= 5.0
+        extra_notes.append(f"Top-10-Rank={top10 * 100:.0f}% (originell)")
+    else:
+        extra_notes.append(f"Top-10-Rank={top10 * 100:.0f}%")
+
+    # Log-Prob-Burstiness (geringe Streuung der Token-Überraschung = gleichförmige KI-Prosa)
+    if nll_std < nll_std_low:
+        delta += 7.0 * mult
+        extra_notes.append(f"NLL-Std={nll_std:.2f} (geringe Burstiness)")
+    else:
+        extra_notes.append(f"NLL-Std={nll_std:.2f}")
+
     passage.score = max(0.0, min(100.0, round(passage.score + delta, 1)))
-    passage.reasons.append(f"[Lokale Perplexität] {model_name}: PPL={ppl:.1f} ({verdict})")
+    passage.reasons.append(
+        f"[Lokale Perplexität] {model_name}: PPL={ppl:.1f} ({verdict}; {', '.join(extra_notes)})"
+    )
 
     if passage.hard_tell or passage.score >= profile["strong_threshold"]:
         passage.label = "Stark KI-verdächtig"
@@ -1383,6 +1612,7 @@ def ollama_check_gray_zone(
         "model": model,
         "prompt": prompt,
         "stream": False,
+        "format": "json",
         "options": {"temperature": 0.1},
     }).encode("utf-8")
 
@@ -1397,12 +1627,14 @@ def ollama_check_gray_zone(
         data = json.loads(resp.read().decode("utf-8"))
 
     raw_reply = data.get("response", "").strip()
-    match = re.search(r"\{.*\}", raw_reply, re.DOTALL)
-    if not match:
-        passage.ollama_note = f"Ollama-Antwort nicht parsbar: {raw_reply[:120]}"
-        return passage
-
-    parsed = json.loads(match.group(0))
+    try:
+        parsed = json.loads(raw_reply)
+    except json.JSONDecodeError:
+        match = re.search(r"\{.*?\}", raw_reply, re.DOTALL)
+        if not match:
+            passage.ollama_note = f"Ollama-Antwort nicht parsbar: {raw_reply[:120]}"
+            return passage
+        parsed = json.loads(match.group(0))
     ai_prob = float(parsed.get("ki_wahrscheinlichkeit", passage.score))
     reason = str(parsed.get("begruendung", "")).strip()
 
@@ -1437,7 +1669,24 @@ def analyze_document(
     use_ollama: bool = False,
     ollama_model: str = "llama3.2",
     ollama_url: str = "http://localhost:11434",
+    is_markdown: Optional[bool] = None,
+    progress_cb=None,
+    cancel_event: Optional[threading.Event] = None,
 ) -> DocumentReport:
+    def _report_progress(msg: str) -> None:
+        if progress_cb is not None:
+            try:
+                progress_cb(msg)
+            except Exception:
+                pass
+
+    def _is_cancelled() -> bool:
+        return cancel_event is not None and cancel_event.is_set()
+
+    if is_markdown is None:
+        is_markdown = source_name.lower().endswith(".md")
+
+    _report_progress("Lade NLP-Backend & segmentiere Text…")
     nlp, spacy_info = load_german_spacy()
     blocks = segment_text(text)
 
@@ -1458,43 +1707,79 @@ def analyze_document(
             passages=[],
         )
 
-    results = [
-        analyze_passage(i + 1, block, nlp=nlp, sensitivity=sensitivity)
-        for i, block in enumerate(blocks)
-    ]
+    _report_progress(f"Analysiere {len(blocks)} Passage(n) (Linguistik & Stil)…")
+    spacy_docs = list(nlp.pipe(blocks)) if nlp is not None else [None] * len(blocks)
 
-    # Stufe 2a: Lokale Perplexität (Grauzone oder alle Passagen)
+    results = []
+    for i, (block, doc) in enumerate(zip(blocks, spacy_docs)):
+        if _is_cancelled():
+            break
+        results.append(
+            analyze_passage(
+                i + 1,
+                block,
+                nlp=nlp,
+                doc=doc,
+                sensitivity=sensitivity,
+                is_markdown=is_markdown,
+            )
+        )
+
+    # Stufe 2a: Lokale Perplexität + GLTR/Burstiness (alle Passagen oder Grauzone + Vorfeld)
     ppl_status = "Deaktiviert"
-    if use_perplexity:
-        target_passages = results if ppl_all_passages else [r for r in results if r.label == "Grauzone"]
+    if use_perplexity and not _is_cancelled():
+        profile_cfg = SENSITIVITY_PROFILES.get(sensitivity, SENSITIVITY_PROFILES["Ausgewogen"])
+        soft_floor = profile_cfg["gray_threshold"] * 0.5
+        target_passages = (
+            results
+            if ppl_all_passages
+            else [
+                r for r in results
+                if r.label == "Grauzone" or (r.label == "Unauffällig" and r.score >= soft_floor and r.word_count >= 40)
+            ]
+        )
         if not target_passages:
-            ppl_status = f"Aktiv ({ppl_model}), aber keine Grauzonen-Passagen angefallen"
+            ppl_status = f"Aktiv ({ppl_model}), aber keine verdächtigen/Grauzonen-Passagen angefallen"
         else:
             checked = 0
+            skipped = 0
             errors = 0
             last_err = ""
-            for gp in target_passages:
+            for idx_p, gp in enumerate(target_passages, start=1):
+                if _is_cancelled():
+                    break
+                _report_progress(f"Lokale Perplexität: Passage {idx_p}/{len(target_passages)}…")
                 try:
                     apply_perplexity_to_passage(gp, model_name=ppl_model, sensitivity=sensitivity)
                     checked += 1
+                except ValueError as exc:
+                    skipped += 1
+                    gp.reasons.append(f"[Perplexität übersprungen] {exc}")
                 except Exception as exc:
                     errors += 1
                     last_err = str(exc)
                     gp.reasons.append(f"[Perplexität fehlgeschlagen] {exc}")
             ppl_status = f"Aktiv ({ppl_model}): {checked}/{len(target_passages)} Passage(n) geprüft"
+            if skipped:
+                ppl_status += f", {skipped} übersprungen"
             if errors:
                 ppl_status += f", {errors} Fehler ({last_err[:80]})"
+            if _is_cancelled():
+                ppl_status += " (abgebrochen)"
 
     # Stufe 2b: Optionaler Ollama-Check (nur für verbleibende Grauzonen-Passagen)
     ollama_status = "Deaktiviert"
-    if use_ollama:
+    if use_ollama and not _is_cancelled():
         gray_passages = [r for r in results if r.label == "Grauzone"]
         if not gray_passages:
             ollama_status = f"Aktiv ({ollama_model}), keine Grauzonen-Passagen angefallen"
         else:
             checked = 0
             errors = 0
-            for gp in gray_passages:
+            for idx_o, gp in enumerate(gray_passages, start=1):
+                if _is_cancelled():
+                    break
+                _report_progress(f"Ollama-Zweitprüfung: Passage {idx_o}/{len(gray_passages)}…")
                 try:
                     ollama_check_gray_zone(
                         gp, model=ollama_model, base_url=ollama_url, sensitivity=sensitivity
@@ -1506,6 +1791,8 @@ def analyze_document(
             ollama_status = f"Aktiv ({ollama_model}): {checked} Grauzonen-Passage(n) geprüft"
             if errors:
                 ollama_status += f", {errors} Fehler"
+            if _is_cancelled():
+                ollama_status += " (abgebrochen)"
 
     total_words = sum(r.word_count for r in results) or 1
     strong_words = sum(r.word_count for r in results if r.label == "Stark KI-verdächtig")
@@ -1517,6 +1804,10 @@ def analyze_document(
     )
 
     doc_notes: List[str] = []
+    if _is_cancelled():
+        doc_notes.append("Hinweis: Analyse wurde vorzeitig abgebrochen (Teilergebnis).")
+    if is_markdown:
+        doc_notes.append("Markdown-Modus aktiv: Reguläre Markdown-Syntax (#, **, ```) wird nicht als Chatbot-Artefakt gewertet.")
     if total_words < 250:
         doc_notes.append(
             f"Hinweis: Text hat nur {total_words} Wörter. Statistische Kennzahlen sind unter ~250–300 Wörtern weniger stabil."
@@ -1605,7 +1896,12 @@ def format_report_markdown(report: DocumentReport) -> str:
         if m.get("avg_synsets") is not None:
             extras.append(f"Synsets={m['avg_synsets']}")
         if p.perplexity is not None:
-            extras.append(f"PPL={p.perplexity}")
+            ppl_str = f"PPL={p.perplexity}"
+            if m.get("lm_top10_ratio") is not None:
+                ppl_str += f", Top10={m['lm_top10_ratio'] * 100:.0f}%"
+            if m.get("lm_nll_std") is not None:
+                ppl_str += f", NLL-Std={m['lm_nll_std']}"
+            extras.append(ppl_str)
 
         lines.append(
             f"*Metriken:* TTR={m['ttr']}, Hapax={m['hapax_ratio']}, Burstiness-CV={m['burstiness_cv']}, "
@@ -1637,12 +1933,13 @@ def launch_gui():
     from tkinter import filedialog, messagebox, scrolledtext, ttk
 
     root = tk.Tk()
-    root.title("Lokaler KI-Text-Prüfer v10 (Deutsch — Linguistik, Perplexität & Ollama-Chooser)")
+    root.title("Lokaler KI-Text-Prüfer v11 (Deutsch — Linguistik, Perplexität & Ollama-Chooser)")
     root.geometry("1280x860")
 
     current_source = {"name": "Direkteingabe"}
     last_report: dict = {"report": None}
     span_lookup: dict = {}
+    active_cancel_event: dict = {"event": None}
 
     # --- Top Toolbar (2 Zeilen für Übersichtlichkeit) ---
     toolbar = ttk.Frame(root, padding=6)
@@ -1663,7 +1960,7 @@ def launch_gui():
     use_ppl_var = tk.BooleanVar(value=saved_use_ppl)
     ppl_all_var = tk.BooleanVar(value=saved_ppl_all)
     ppl_model_var = tk.StringVar(value=saved_ppl_model)
-    use_ollama_var = tk.BooleanVar(value=False)
+    use_ollama_var = tk.BooleanVar(value=bool(user_cfg.get("use_ollama", False)))
     ollama_model_var = tk.StringVar(value=str(user_cfg.get("ollama_model", "llama3.2")))
     initial_status = (
         f"Bereit | Gespeicherter Modell-Ordner: {Path(saved_ppl_model).name}"
@@ -1746,12 +2043,6 @@ def launch_gui():
 
                 cat_tag = f"cat_{sp.category}"
                 highlighted_view.insert(tk.END, p.text[sp.start:sp.end], (cat_tag, hit_tag))
-                highlighted_view.tag_bind(
-                    hit_tag, "<Enter>", lambda _e, t=hit_tag: hover_var.set(span_lookup.get(t, ""))
-                )
-                highlighted_view.tag_bind(
-                    hit_tag, "<Button-1>", lambda _e, t=hit_tag: hover_var.set(span_lookup.get(t, ""))
-                )
                 cursor = sp.end
 
             if cursor < len(p.text):
@@ -1765,6 +2056,15 @@ def launch_gui():
         details_view.insert("1.0", format_report_markdown(report))
         details_view.configure(state=tk.DISABLED)
         analyze_btn.configure(state=tk.NORMAL)
+        cancel_btn.configure(state=tk.DISABLED)
+        active_cancel_event["event"] = None
+
+    def on_cancel():
+        ev = active_cancel_event.get("event")
+        if ev is not None:
+            ev.set()
+            cancel_btn.configure(state=tk.DISABLED)
+            status_var.set("Breche Analyse ab…")
 
     def on_analyze():
         raw = input_text.get("1.0", tk.END).strip()
@@ -1772,30 +2072,51 @@ def launch_gui():
             messagebox.showwarning("Kein Text", "Bitte zuerst Text einfügen oder eine Datei laden.")
             return
 
+        cancel_ev = threading.Event()
+        active_cancel_event["event"] = cancel_ev
         analyze_btn.configure(state=tk.DISABLED)
-        status_var.set("Analysiere (inkl. Linguistik / ggf. Perplexität)...")
+        cancel_btn.configure(state=tk.NORMAL)
+        status_var.set("Analysiere (inkl. Linguistik / ggf. Perplexität)…")
 
         current_ppl = ppl_model_var.get().strip() or "dbmdz/german-gpt2"
         save_user_config({
             "ppl_model": current_ppl,
             "use_perplexity": bool(use_ppl_var.get()),
             "ppl_all_passages": bool(ppl_all_var.get()),
+            "use_ollama": bool(use_ollama_var.get()),
             "sensitivity": sensitivity_var.get(),
             "ollama_model": clean_ollama_model_name(ollama_model_var.get()) or "llama3.2",
         })
 
+        def progress_cb(msg: str):
+            root.after(0, lambda m=msg: status_var.set(m))
+
         def worker():
-            report = analyze_document(
-                raw,
-                source_name=current_source["name"],
-                sensitivity=sensitivity_var.get(),
-                use_perplexity=use_ppl_var.get(),
-                ppl_model=ppl_model_var.get().strip() or "dbmdz/german-gpt2",
-                ppl_all_passages=ppl_all_var.get(),
-                use_ollama=use_ollama_var.get(),
-                ollama_model=clean_ollama_model_name(ollama_model_var.get()) or "llama3.2",
-            )
-            root.after(0, lambda: render_report(report))
+            try:
+                report = analyze_document(
+                    raw,
+                    source_name=current_source["name"],
+                    sensitivity=sensitivity_var.get(),
+                    use_perplexity=use_ppl_var.get(),
+                    ppl_model=current_ppl,
+                    ppl_all_passages=ppl_all_var.get(),
+                    use_ollama=use_ollama_var.get(),
+                    ollama_model=clean_ollama_model_name(ollama_model_var.get()) or "llama3.2",
+                    progress_cb=progress_cb,
+                    cancel_event=cancel_ev,
+                )
+                root.after(0, lambda r=report: render_report(r))
+            except Exception as exc:
+                err_msg = f"{type(exc).__name__}: {exc}"
+
+                def on_error():
+                    analyze_btn.configure(state=tk.NORMAL)
+                    cancel_btn.configure(state=tk.DISABLED)
+                    active_cancel_event["event"] = None
+                    status_var.set(f"Analyse fehlgeschlagen: {err_msg[:90]}")
+                    messagebox.showerror("Analyse-Fehler", f"Die Analyse wurde wegen eines Fehlers abgebrochen:\n\n{err_msg}")
+
+                root.after(0, on_error)
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1828,7 +2149,9 @@ def launch_gui():
     sens_box.pack(side=tk.LEFT, padx=3)
 
     analyze_btn = ttk.Button(toolbar, text="Analyse starten", command=on_analyze)
-    analyze_btn.pack(side=tk.LEFT, padx=12)
+    analyze_btn.pack(side=tk.LEFT, padx=(12, 3))
+    cancel_btn = ttk.Button(toolbar, text="Abbrechen", command=on_cancel, state=tk.DISABLED)
+    cancel_btn.pack(side=tk.LEFT, padx=(0, 8))
     ttk.Button(toolbar, text="Export...", command=on_export).pack(side=tk.LEFT, padx=3)
 
     def on_test_ppl_model():
@@ -1838,9 +2161,9 @@ def launch_gui():
 
         def loader():
             try:
-                _tok, _mod, dev, max_pos = load_perplexity_model(m_name)
+                _tok, _mod, dev, max_pos, tier = load_perplexity_model(m_name)
                 save_user_config({"ppl_model": m_name})
-                msg = f"Modell '{m_name}' bereit (Gerät: {dev}, max. {max_pos} Tokens)."
+                msg = f"Modell '{m_name}' bereit (Gerät: {dev}, max. {max_pos} Tokens, Profil: {tier})."
                 root.after(0, lambda: (
                     status_var.set(msg),
                     test_ppl_btn.configure(state=tk.NORMAL),
@@ -1979,7 +2302,7 @@ def launch_gui():
         ("Technik/ISBN", "#f8b4b4"),
         ("KI-Floskel/Kopula", "#f5c2c7"),
         ("Satz-Schablone/Closer", "#ffe0b2"),
-        ("Modewort/Gedankenstrich", "#fff0a8"),
+        ("Modewort/Hedge/Strich", "#fff0a8"),
         ("Mensch-Indiz", "#c8e6c9"),
     ]
     tk.Label(legend_frame, text="Markierungen im Text:", font=("TkDefaultFont", 9, "bold")).pack(side=tk.LEFT, padx=(0, 6))
@@ -2052,6 +2375,7 @@ def launch_gui():
         hl_frame,
         textvariable=hover_var,
         anchor="w",
+        justify="left",
         background="#f1f5f9",
         foreground="#111111",
         padx=6,
@@ -2059,6 +2383,88 @@ def launch_gui():
         font=("TkDefaultFont", 9),
     )
     hover_lbl.pack(fill=tk.X, padx=4, pady=(0, 4))
+
+    # Zuverlässiges Hover + Floating-Tooltip für macOS (tag_bind('<Enter>') feuert bei state=DISABLED oft nicht)
+    tooltip_state: dict = {"win": None, "tag": None}
+    hand_cursor = "pointinghand" if sys.platform == "darwin" else "hand2"
+
+    def _hide_tooltip():
+        win = tooltip_state.get("win")
+        if win is not None:
+            try:
+                win.destroy()
+            except Exception:
+                pass
+        tooltip_state["win"] = None
+        tooltip_state["tag"] = None
+
+    def _show_tooltip(text_msg: str, x_root: int, y_root: int):
+        _hide_tooltip()
+        win = tk.Toplevel(root)
+        win.wm_overrideredirect(True)
+        try:
+            win.wm_attributes("-topmost", True)
+        except Exception:
+            pass
+        win.wm_geometry(f"+{x_root + 14}+{y_root + 16}")
+        lbl = tk.Label(
+            win,
+            text=text_msg,
+            background="#1e293b",
+            foreground="#f8fafc",
+            padx=8,
+            pady=5,
+            wraplength=420,
+            justify="left",
+            relief="solid",
+            borderwidth=1,
+            font=("TkDefaultFont", 9),
+        )
+        lbl.pack()
+        tooltip_state["win"] = win
+
+    def _hit_tag_at(event) -> Optional[str]:
+        idx = highlighted_view.index(f"@{event.x},{event.y}")
+        # Rechts neben dem Zeilenende nicht fälschlich den letzten Span der Zeile treffen
+        bbox = highlighted_view.bbox(idx)
+        if bbox is None:
+            return None
+        bx, by, bw, bh = bbox
+        if not (bx <= event.x <= bx + bw + 4 and by <= event.y <= by + bh):
+            return None
+        for tag in highlighted_view.tag_names(idx):
+            if tag.startswith("hit_") and tag in span_lookup:
+                return tag
+        return None
+
+    def on_hl_motion(event):
+        hit_tag = _hit_tag_at(event)
+        if hit_tag:
+            msg = span_lookup[hit_tag]
+            hover_var.set(msg)
+            highlighted_view.configure(cursor=hand_cursor)
+            if tooltip_state.get("tag") != hit_tag or tooltip_state.get("win") is None:
+                _show_tooltip(msg, event.x_root, event.y_root)
+                tooltip_state["tag"] = hit_tag
+            else:
+                win = tooltip_state.get("win")
+                if win is not None:
+                    win.wm_geometry(f"+{event.x_root + 14}+{event.y_root + 16}")
+        else:
+            highlighted_view.configure(cursor="")
+            if tooltip_state.get("win") is not None:
+                _hide_tooltip()
+
+    def on_hl_click(event):
+        hit_tag = _hit_tag_at(event)
+        if hit_tag:
+            hover_var.set(span_lookup[hit_tag])
+
+    highlighted_view.bind("<Motion>", on_hl_motion)
+    highlighted_view.bind("<Button-1>", on_hl_click)
+    highlighted_view.bind("<Leave>", lambda _e: (_hide_tooltip(), highlighted_view.configure(cursor="")))
+    highlighted_view.bind("<MouseWheel>", lambda _e: _hide_tooltip())
+
     bottom_pane.add(hl_frame, weight=1)
 
     det_frame = ttk.LabelFrame(bottom_pane, text="Detail-Analyse & Fundstellen")

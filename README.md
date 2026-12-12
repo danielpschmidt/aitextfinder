@@ -59,7 +59,7 @@ python -c "from huggingface_hub import snapshot_download; print(snapshot_downloa
    - `tokenizer.json`
    - `tokenizer_config.json`
 3. Wähle diesen Ordner direkt in der App über den Button **„Ordner wählen…“** aus.
-4. **Dauerhaft gemerkt:** Ab v10/v11 speichert das Tool den gewählten Modell-Ordner (zusammen mit deinem letzten Sensitivitätsprofil und Ollama-Modell) automatisch in `~/.ki_text_pruefer_config.json`. Beim nächsten Start — auch im Terminal mit `--perplexity` — wird dieser Ordner automatisch wiederverwendet.
+4. **Dauerhaft gemerkt & Auto-Erkennung:** Liegt ein `dbmdz`-Ordner direkt neben `ki_text_pruefer.py`, erkennt die App ihn automatisch als lokalen Modell-Ordner. Zudem speichert das Tool den gewählten Modell-Ordner (zusammen mit deinem letzten Sensitivitätsprofil, Perplexitäts- und Ollama-Einstellungen) automatisch in `~/.ki_text_pruefer_config.json`. Beim nächsten Start — auch im Terminal mit `--perplexity` — wird dieser Ordner automatisch wiederverwendet.
 
 > **Hinweis zu Terminal-Meldungen:** Beim Laden von `dbmdz/german-gpt2` kann `transformers` einmalig `attn.masked_bias | UNEXPECTED` und `loss_type=None` ausgeben. Beides ist normal und kann ignoriert werden. Das 512-Token-Limit des Modells wird automatisch per Sliding Window eingehalten.
 
@@ -76,28 +76,28 @@ python -c "from huggingface_hub import snapshot_download; print(snapshot_downloa
 
 ```bash
 conda activate ki-pruefer
-python ki_text_pruefer-v11.py
+python ki_text_pruefer.py
 ```
 
 ### Terminal-Modus (CLI)
 
 ```bash
 # Nur lokale Linguistik & Stilprüfung
-python ki_text_pruefer-v11.py --cli dokument.pdf
+python ki_text_pruefer.py --cli dokument.pdf
 
-# Mit Sensitivitätsprofil und Perplexität auf allen Passagen (nutzt automatisch den gespeicherten Ordner)
-python ki_text_pruefer-v11.py --cli dokument.pdf --sensitivity Streng --perplexity --ppl-all
+# Mit Sensitivitätsprofil und Perplexität auf allen Passagen (nutzt automatisch den gespeicherten oder lokalen dbmdz-Ordner)
+python ki_text_pruefer.py --cli dokument.pdf --sensitivity Streng --perplexity --ppl-all
 
 # Mit explizitem Modell-Ordner
-python ki_text_pruefer-v11.py --cli dokument.pdf --perplexity --ppl-model ~/Downloads/dbmdz
+python ki_text_pruefer.py --cli dokument.pdf --perplexity --ppl-model ~/Downloads/dbmdz
 
 # Mit zusätzlicher Ollama-Zweitprüfung für Grauzonen-Passagen
-python ki_text_pruefer-v11.py --cli dokument.pdf --ollama --ollama-model llama3.2
+python ki_text_pruefer.py --cli dokument.pdf --ollama --ollama-model llama3.2
 ```
 
 ---
 
-## 4. Was `ki_text_pruefer-v11.py` analysiert
+## 4. Was `ki_text_pruefer.py` analysiert
 
 Neben den bekannten Stil-, Floskel-, Parallelismus-, Burstiness- und Technik-/ISBN-Checks wertet v11 folgende tiefere Merkmalsgruppen aus:
 
@@ -119,7 +119,7 @@ Neben den bekannten Stil-, Floskel-, Parallelismus-, Burstiness- und Technik-/IS
    - **Lokale Perplexität (Transformers):** Haken setzen; bei Bedarf **„alle Passagen“** aktivieren (sonst nur Grauzone). Mit **„Ordner wählen…“** einmalig den lokalen Modell-Ordner festlegen und mit **„Modell laden/testen“** vorab prüfen.
    - **Grauzone via Ollama prüfen:** Haken setzen und gewünschtes Modell aus dem Dropdown wählen.
 4. **Analyse starten & auswerten:**
-   - Im linken Ergebnisfenster bleiben unauffällige Passagen weiß; nur **konkrete Treffer** werden farbig markiert (**Rot** = Technik/ISBN, **Korallenrot** = Floskeln/Kopula, **Orange** = Satzschablonen/Closer/Hedges, **Gelb** = Modewörter/Geviertstriche, **Grün** = menschliche Gegensignale wie Zitate oder Modalpartikeln).
+   - Im linken Ergebnisfenster bleiben unauffällige Passagen weiß; nur **konkrete Treffer** werden farbig markiert (**Rot** = Technik/ISBN, **Korallenrot** = Floskeln/Kopula, **Orange** = Satzschablonen/Closer, **Gelb** = Modewörter/Hedges/Geviertstriche, **Grün** = menschliche Gegensignale wie Zitate oder Modalpartikeln).
    - Fahre mit der **Maus über eine markierte Stelle** (oder klicke sie an), um unten sofort die Begründung zu sehen.
    - Rechts findest du alle Einzelmetriken (TTR, Hapax, Burstiness-CV, Nominalstil, Entropie, Syntaxtiefe/-breite, Branching-Faktor, Noun Chunks, Hedges, Valenz, Konkretheit, Perplexität) und kannst den Bericht über **„Export…“** als `.md` oder `.txt` speichern.
 
