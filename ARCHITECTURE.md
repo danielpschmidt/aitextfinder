@@ -1,5 +1,6 @@
 # Architektur: Lokaler KI-Text-Prüfer (`ARCHITECTURE.md`)
 
+# Was es ist:
 Dieses Dokument beschreibt den technischen Aufbau der Anwendung: **was** an welcher Stelle passiert, **wie** die einzelnen Schichten zusammenspielen und **wo** im Code (`ki_text_pruefer.py`) jede Komponente implementiert ist.
 
 ---
